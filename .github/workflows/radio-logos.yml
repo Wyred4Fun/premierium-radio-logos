@@ -18,6 +18,7 @@ on:
     paths:
       - '*.py'
       - 'fcc_calls.tsv.gz'
+      - 'web_logos.tsv'
       - 'test_logos/**'
       - '.github/workflows/radio-logos.yml'
   workflow_dispatch:
@@ -54,7 +55,7 @@ jobs:
         run: python -m pip install --quiet numpy==2.3.4 pillow==12.0.0 scipy==1.16.3
 
       - name: Test the builder and the cleaning
-        run: python -m unittest -v test_build_radio_logos test_clean_logos
+        run: python -m unittest -v test_build_radio_logos test_clean_logos test_web_logos
 
       # The last run's answers (none on a first run: seed/ instead). Only a release that is not there yet counts as "none": a download that fails stops the
       # job, so a run never starts from nothing and publishes over months of answers.

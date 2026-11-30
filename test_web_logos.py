@@ -1,0 +1,52 @@
+import unittest
+
+import clean_job as job
+import web_logos as w
+
+
+class WebLogos(unittest.TestCase):
+    def test_page_logos_best_first_and_not_the_song_picture(self):
+        page = b"""<html><head>
+        <link rel="icon" href="/fav.png">
+        <link rel="apple-touch-icon" sizes="180x180" href="/touch180.png">
+        <link rel="apple-touch-icon" sizes="57x57" href="/touch57.png">
+        <meta property="og:image" content="/img/logo.png">
+        <meta name="twitter:image" content="/art/nowplaying.jpg">
+        </head></html>"""
+        got = w.candidates(page, "https://x.example/home")
+        self.assertEqual(got, ["https://x.example/img/logo.png", "https://x.example/touch180.png",
+                               "https://x.example/touch57.png", "https://x.example/fav.png"])
+
+    def test_tunein_page_gives_the_large_logo(self):
+        self.assertEqual(w.tunein_logo("https://tunein.com/radio/Yesterday-USA-Radio-Red-s248154/"),
+                         "https://cdn-profiles.tunein.com/s248154/images/logog.png")
+        self.assertIsNone(w.tunein_logo("https://example.com/"))
+
+    def test_stations_without_a_logo_most_played_first(self):
+        rows = [{"stationuuid": "1", "favicon": "", "clickcount": 5, "name": "a"}, {"stationuuid": "2", "favicon": "https://x/y.png", "clickcount": 99, "name": "b"},
+                {"stationuuid": "3", "favicon": "", "clickcount": "50", "name": "c"}, {"favicon": "", "clickcount": 1, "name": "no id"}]
+        self.assertEqual([o["name"] for o in w.stations_without_logo(rows)], ["c", "a"])
+
+    def test_job_refuses_addresses_that_name_this_machine_or_a_private_network(self):
+        for bad in ("http://127.0.0.1/a.png", "http://10.0.0.5/a.png", "http://169.254.169.254/x", "http://localhost/a.png",
+                    "ftp://example.com/a.png", "file:///etc/passwd", "http://printer.local/a.png"):
+            self.assertFalse(job.web_address(bad), bad)
+            self.assertIsNone(job.download(bad), bad)
+        self.assertTrue(job.web_address("https://example.com/a.png"))
+
+    def test_finder_does_not_take_song_art_by_path_only(self):
+        page = b'<meta property="og:image" content="https://discoverfm.example/logo.png"><meta name="twitter:image" content="https://x.example/art/now.jpg">'
+        self.assertEqual(w.candidates(page, "https://x.example/"), ["https://discoverfm.example/logo.png"])
+
+    def test_job_reads_the_found_addresses(self):
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "web.tsv")
+            open(p, "w", newline="").write("# head\r\nu1\thttps://a/b.png\r\nbad line\r\nu2\tnot-a-url\thomepage\r\n")
+            self.assertEqual(job.web_logos(p), ["https://a/b.png"])
+            self.assertEqual(job.web_logos(os.path.join(d, "missing.tsv")), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -19,6 +19,7 @@ Tests: python3 -m unittest test_clean_logos (in this folder).
 """
 import gzip
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -142,6 +143,20 @@ def radio_browser_logos():
     return []
 
 
+WEB_LOGOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web_logos.tsv")
+
+
+def web_logos(path=WEB_LOGOS):
+    """(2026-11-29) The logo addresses web_logos.py found for internet stations Radio Browser lists without one (rows "stationuuid TAB address TAB where");
+    [] when the file is not there. They are looked at and cleaned like every other address, so the app can load the clean copy."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            rows = [line.rstrip("\r\n").split("\t") for line in fh if line.strip() and not line.startswith("#")]
+    except OSError:
+        return []
+    return [r[1].strip() for r in rows if len(r) >= 2 and r[1].strip().startswith("http")]
+
+
 # (2026-11-19) The verdicts whose picture is kept as it is (every picture but "bad": not one, or gone).
 KEPT_AS_IS = ("transparent", "colored", "small", "blank")
 
@@ -163,8 +178,23 @@ class Refused(Exception):
     """The site said "too many requests" or is down for now: asked again next run."""
 
 
+def web_address(url):
+    """(2026-11-29) True for an http(s) address that does not name this machine or a private network by number or as "localhost"; the names of other
+    hosts are not looked up here (a run asks about ten thousand)."""
+    parts = urllib.parse.urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if parts.scheme not in ("http", "https") or not host or host == "localhost" or host.endswith(".local") or host.endswith(".internal"):
+        return False
+    try:
+        return ipaddress.ip_address(host).is_global
+    except ValueError:
+        return True
+
+
 def download(url):
     """The picture's bytes; None when it is not there (404, not a picture: recorded as "bad"); Refused when the site was busy or not reached."""
+    if not web_address(url):
+        return None
     req = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept": "image/*,*/*;q=0.5"})
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
@@ -270,9 +300,10 @@ def run(table_path, cache_in, cache_out, folder, deadline, rb=None, get=download
     known = set(e.get("h") for e in cache.values() if e.get("h"))
     head, rows, table_urls = read_table(table_path)
     rb_urls = radio_browser_logos() if rb is None else rb
-    # Radio Browser's logos first (most played first: the ones the app shows most), then the table's; each address once.
+    found_urls = web_logos() if rb is None else []
+    # Radio Browser's logos first (most played first: the ones the app shows most), then the table's, then the ones found for stations without one; each address once.
     order, seen = [], set()
-    for u in rb_urls + table_urls:
+    for u in rb_urls + table_urls + found_urls:
         if u not in seen:
             seen.add(u)
             order.append(u)

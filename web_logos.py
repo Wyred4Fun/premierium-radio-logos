@@ -1,0 +1,188 @@
+"""Finds logos for internet stations that Radio Browser lists without a logo address.
+
+For each US station with no favicon (most played first) it looks, in this order, at
+  1. the station's own homepage: og:image / twitter:image, then the biggest apple-touch-icon or png/svg icon,
+  2. TuneIn, when the homepage is a TuneIn page (its large logo, logog, 600 px),
+and keeps the first picture that really loads, is a picture, and is at least MIN_SIDE pixels on its short side.
+Result: web_logos.tsv rows "stationuuid TAB logo address TAB where it was found".
+"""
+import io
+import ipaddress
+import socket
+import re
+import sys
+import threading
+import time
+import json
+import html
+import urllib.parse
+import urllib.request
+
+AGENT = "Mozilla/5.0 (compatible; premierium-radio-logos)"
+MIN_SIDE = 96
+PAUSE_SAME_SITE = 1.5
+META = re.compile(r"<meta\b[^>]*>", re.I)
+LINK = re.compile(r"<link\b[^>]*>", re.I)
+ATTR = re.compile(r"""([a-zA-Z:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+TUNEIN_STATION = re.compile(r"tunein\.com/radio/[^/?#]*-(s\d+)", re.I)
+NOW_PLAYING = re.compile(r"now-?playing|album-?art|/art/|/covers?/", re.I)  # tested on the path only, never the host
+_last = {}
+_lock = threading.Lock()
+
+
+def attrs(tag):
+    return {m.group(1).lower(): html.unescape(m.group(2) if m.group(2) is not None else m.group(3)) for m in ATTR.finditer(tag)}
+
+
+def site(url):
+    return urllib.parse.urlsplit(url).netloc.lower()
+
+
+def public_url(url):
+    """True for an http(s) address whose host is on the public internet (no loopback, private, link-local or reserved address)."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return False
+    try:
+        infos = socket.getaddrinfo(parts.hostname, None)
+    except OSError:
+        return False
+    return bool(infos) and all(ipaddress.ip_address(i[4][0]).is_global for i in infos)
+
+
+class _PublicRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not public_url(urllib.parse.urljoin(req.full_url, newurl)):
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_opener = urllib.request.build_opener(_PublicRedirects)
+
+
+def get(url, limit=3_000_000):
+    """The bytes at url, or None. Waits a little between two requests to the same site."""
+    if not public_url(url):
+        return None
+    host = site(url)
+    with _lock:  # one reserved slot per request, so threads on the same site still wait their turn
+        slot = max(_last.get(host, 0) + PAUSE_SAME_SITE, time.time())
+        _last[host] = slot
+    wait = slot - time.time()
+    if wait > 0:
+        time.sleep(wait)
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": AGENT})
+        with _opener.open(req, timeout=10) as r:
+            end, parts, size = time.time() + 20, [], 0  # a slow trickle is given up on after 20 s in all
+            while size < limit and time.time() < end:
+                chunk = r.read(65536)
+                if not chunk:
+                    return b"".join(parts)
+                parts.append(chunk)
+                size += len(chunk)
+            return None
+    except Exception:
+        return None
+
+
+def candidates(page, base):
+    """Logo addresses named in a page, best first."""
+    text = page.decode("utf-8", "replace")
+    found = []
+    for tag in META.findall(text):
+        a = attrs(tag)
+        key = (a.get("property") or a.get("name") or "").lower()
+        if key in ("og:image", "og:image:secure_url", "twitter:image", "twitter:image:src") and a.get("content"):
+            found.append((0, a["content"]))
+    for tag in LINK.findall(text):
+        a = attrs(tag)
+        rel = (a.get("rel") or "").lower()
+        href = a.get("href")
+        if not href or "icon" not in rel:
+            continue
+        sizes = re.search(r"(\d+)x\d+", a.get("sizes", ""))
+        big = int(sizes.group(1)) if sizes else 0
+        if "apple-touch" in rel:
+            found.append((1, href, -big))
+        elif re.search(r"\.(png|svg|webp|jpe?g)(\?|$)", href, re.I):
+            found.append((2, href, -big))
+    found.sort(key=lambda c: (c[0], c[2] if len(c) > 2 else 0))
+    out = []
+    for c in found:
+        url = urllib.parse.urljoin(base, c[1])
+        if NOW_PLAYING.search(urllib.parse.urlsplit(url).path):
+            continue  # the picture of the song playing now changes with every song: not the station's logo
+        if url.startswith("http") and url not in out:
+            out.append(url)
+    return out
+
+
+def good_picture(url):
+    """True when url loads as a picture the cleaner can read (not SVG) and is at least MIN_SIDE pixels on its short side."""
+    data = get(url)
+    if not data:
+        return False
+    try:
+        from PIL import Image
+        with Image.open(io.BytesIO(data)) as im:
+            return min(im.size) >= MIN_SIDE
+    except Exception:
+        return False
+
+
+def tunein_logo(url):
+    m = TUNEIN_STATION.search(url or "")
+    if not m:
+        return None
+    return "https://cdn-profiles.tunein.com/%s/images/logog.png" % m.group(1).lower()
+
+
+def find(station):
+    """(address, where) for one Radio Browser station, or (None, why)."""
+    home = (station.get("homepage") or "").strip()
+    t = tunein_logo(home)
+    if t:
+        return (t, "TuneIn") if good_picture(t) else (None, "TuneIn logo missing or too small")
+    if home.startswith("http") and not t:
+        page = get(home)
+        if page:
+            for c in candidates(page, home)[:6]:
+                if good_picture(c):
+                    return c, "homepage"
+            return None, "homepage has no usable picture"
+        return None, "homepage not reached"
+    return None, "no homepage"
+
+
+def clicks(o):
+    try:
+        return int(o.get("clickcount") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def stations_without_logo(rows):
+    out = [o for o in rows if isinstance(o, dict) and o.get("stationuuid") and not str(o.get("favicon") or "").startswith("http")]
+    out.sort(key=lambda o: -clicks(o))
+    return out
+
+
+if __name__ == "__main__":
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    src, start, count = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+    with open(src, encoding="utf-8") as fh:
+        rows = stations_without_logo(json.load(fh))[start:start + count]
+    hits = 0
+    with ThreadPoolExecutor(24) as pool:
+        futures = {pool.submit(find, o): o for o in rows}
+        for f in as_completed(futures):
+            o = futures[f]
+            try:
+                addr, where = f.result()
+            except Exception as e:  # one odd record is skipped, not the whole run
+                addr, where = None, "error: %s" % type(e).__name__
+            hits += bool(addr)
+            name = re.sub(r"\s+", " ", str(o.get("name") or "")).strip()[:40]
+            print("%s\t%s\t%s\t%s" % (o["stationuuid"], addr or "", where, name), flush=True)
+    print("found %d of %d" % (hits, len(rows)), file=sys.stderr)

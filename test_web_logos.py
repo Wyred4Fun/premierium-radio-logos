@@ -22,6 +22,21 @@ class WebLogos(unittest.TestCase):
                          "https://cdn-profiles.tunein.com/s248154/images/logog.png")
         self.assertIsNone(w.tunein_logo("https://example.com/"))
 
+    def test_tunein_name_search_takes_only_the_same_name(self):
+        import json
+        answer = json.dumps({"body": [
+            {"item": "station", "text": "Yesterday USA Radio Blue", "guide_id": "s7396"},
+            {"item": "station", "text": "Yesterday USA Radio Red", "guide_id": "s248154"}]}).encode()
+        real_get, real_good = w.get, w.good_picture
+        w.get, w.good_picture = lambda url, limit=0: answer, lambda url: True
+        try:
+            self.assertEqual(w.tunein_by_name({"name": "Yesterday USA Radio Red"}),
+                             ("https://cdn-profiles.tunein.com/s248154/images/logog.png", "TuneIn name search"))
+            self.assertIsNone(w.tunein_by_name({"name": "Yesterday USA"})[0])  # a part of a name is not the name
+            self.assertIsNone(w.tunein_by_name({"name": "Radio"})[0])  # nothing left to identify it
+        finally:
+            w.get, w.good_picture = real_get, real_good
+
     def test_stations_without_a_logo_most_played_first(self):
         rows = [{"stationuuid": "1", "favicon": "", "clickcount": 5, "name": "a"}, {"stationuuid": "2", "favicon": "https://x/y.png", "clickcount": 99, "name": "b"},
                 {"stationuuid": "3", "favicon": "", "clickcount": "50", "name": "c"}, {"favicon": "", "clickcount": 1, "name": "no id"}]

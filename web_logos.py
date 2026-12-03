@@ -21,6 +21,9 @@ import urllib.request
 AGENT = "Mozilla/5.0 (compatible; premierium-radio-logos)"
 MIN_SIDE = 96
 PAUSE_SAME_SITE = 1.5
+HOST_PAUSE = {"opml.radiotime.com": 0.25, "cdn-profiles.tunein.com": 0.1}  # TuneIn's own servers are built for many requests; ordinary websites get the long pause
+TUNEIN_SEARCH = "https://opml.radiotime.com/Search.ashx"
+FILLER = {"radio", "fm", "am", "the", "station", "stream", "streaming", "online", "live", "internet", "network"}
 META = re.compile(r"<meta\b[^>]*>", re.I)
 LINK = re.compile(r"<link\b[^>]*>", re.I)
 ATTR = re.compile(r"""([a-zA-Z:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
@@ -66,7 +69,7 @@ def get(url, limit=3_000_000):
         return None
     host = site(url)
     with _lock:  # one reserved slot per request, so threads on the same site still wait their turn
-        slot = max(_last.get(host, 0) + PAUSE_SAME_SITE, time.time())
+        slot = max(_last.get(host, 0) + HOST_PAUSE.get(host, PAUSE_SAME_SITE), time.time())
         _last[host] = slot
     wait = slot - time.time()
     if wait > 0:
@@ -155,6 +158,35 @@ def find(station):
     return None, "no homepage"
 
 
+def name_words(text):
+    """The words that identify a station name: lower case, punctuation gone, filler words (radio, fm, the ...) left out."""
+    return [w for w in re.sub(r"[^0-9a-z]+", " ", (text or "").lower()).split() if w not in FILLER]
+
+
+def tunein_by_name(station):
+    """(address, where) from a TuneIn search for the station's name. Only a result whose name has exactly the same identifying words is taken
+    (a station with a single word, or none, is never searched: too easy to pick another station)."""
+    name = re.sub(r"\s+", " ", str(station.get("name") or "")).strip()
+    words = name_words(name)
+    if len(words) < 2 and not (len(words) == 1 and len(words[0]) >= 5):
+        return None, "name too short to search"
+    raw = get(TUNEIN_SEARCH + "?" + urllib.parse.urlencode({"query": name, "types": "station", "render": "json"}))
+    if not raw:
+        return None, "TuneIn search not reached"
+    try:
+        body = json.loads(raw.decode("utf-8", "replace")).get("body") or []
+    except ValueError:
+        return None, "TuneIn search unreadable"
+    for item in body:
+        if not isinstance(item, dict) or item.get("item") != "station":
+            continue
+        if name_words(item.get("text")) == words:
+            addr = tunein_logo("tunein.com/radio/x-%s" % str(item.get("guide_id") or "").lower())
+            if addr and good_picture(addr):
+                return addr, "TuneIn name search"
+    return None, "no TuneIn station with this name"
+
+
 def clicks(o):
     try:
         return int(o.get("clickcount") or 0)
@@ -171,6 +203,7 @@ def stations_without_logo(rows):
 if __name__ == "__main__":
     from concurrent.futures import ThreadPoolExecutor, as_completed
     src, start, count = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+    find = tunein_by_name if len(sys.argv) > 4 and sys.argv[4] == "names" else find
     with open(src, encoding="utf-8") as fh:
         rows = stations_without_logo(json.load(fh))[start:start + count]
     hits = 0

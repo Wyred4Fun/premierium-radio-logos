@@ -21,7 +21,8 @@ import urllib.request
 AGENT = "Mozilla/5.0 (compatible; premierium-radio-logos)"
 MIN_SIDE = 96
 PAUSE_SAME_SITE = 1.5
-HOST_PAUSE = {"opml.radiotime.com": 0.25, "cdn-profiles.tunein.com": 0.1}  # TuneIn's own servers are built for many requests; ordinary websites get the long pause
+HOST_PAUSE = {"opml.radiotime.com": 0.25, "cdn-profiles.tunein.com": 0.1, "onlineradiobox.com": 0.5, "cdn.onlineradiobox.com": 0.1,
+              "mytuner-radio.com": 0.5, "static2.mytuner.mobi": 0.1}  # TuneIn's own servers are built for many requests; ordinary websites get the long pause
 TUNEIN_SEARCH = "https://opml.radiotime.com/Search.ashx"
 FILLER = {"radio", "fm", "am", "the", "station", "stream", "streaming", "online", "live", "internet", "network"}
 META = re.compile(r"<meta\b[^>]*>", re.I)
@@ -121,15 +122,15 @@ def candidates(page, base):
     return out
 
 
-def good_picture(url):
-    """True when url loads as a picture the cleaner can read (not SVG) and is at least MIN_SIDE pixels on its short side."""
+def good_picture(url, min_side=MIN_SIDE):
+    """True when url loads as a picture the cleaner can read (not SVG) and is at least min_side pixels on its short side."""
     data = get(url)
     if not data:
         return False
     try:
         from PIL import Image
         with Image.open(io.BytesIO(data)) as im:
-            return min(im.size) >= MIN_SIDE
+            return min(im.size) >= min_side
     except Exception:
         return False
 
@@ -187,6 +188,77 @@ def tunein_by_name(station):
     return None, "no TuneIn station with this name"
 
 
+ORB_ITEM = re.compile(r'<img class="station__title__logo" src="([^"]+)" alt="([^"]*)"', re.I)
+MT_ITEM = re.compile(r'<img class="lazy"[^>]*data-src="([^"]+)" alt="([^"]*)"', re.I)
+
+
+def listing_by_name(station, url, item, min_side, where):
+    """(address, where) from a directory's search page: the first result whose name has exactly the station's identifying words and whose picture loads."""
+    name = re.sub(r"\s+", " ", str(station.get("name") or "")).strip()
+    words = name_words(name)
+    if len(words) < 2 and not (len(words) == 1 and len(words[0]) >= 5):
+        return None, "name too short to search"
+    page = get(url % urllib.parse.quote_plus(name))
+    if not page:
+        return None, where + " search not reached"
+    for src, alt in item.findall(page.decode("utf-8", "replace")):
+        if name_words(html.unescape(alt)) == words:
+            addr = urllib.parse.urljoin(url, src)
+            if addr.startswith("//"):
+                addr = "https:" + addr
+            if good_picture(addr, min_side):
+                return addr, where
+    return None, "no " + where + " station with this name"
+
+
+def directories_by_name(station):
+    """Online Radio Box (US stations only), then MyTuner."""
+    got = listing_by_name(station, "https://onlineradiobox.com/search?cs=us&q=%s", ORB_ITEM, 80, "Online Radio Box")
+    if got[0]:
+        return got
+    return listing_by_name(station, "https://mytuner-radio.com/search/?q=%s", MT_ITEM, MIN_SIDE, "MyTuner")
+
+
+IMG = re.compile(r"<img\b[^>]*>", re.I)
+LOGO_WORD = re.compile(r"logo", re.I)
+NOT_THIS_LOGO = re.compile(r"sponsor|partner|facebook|twitter|instagram|youtube|google|apple|android|app-?store|play-?store|spotify|alexa|tunein|iheart|footer|banner|advert|\bad\b|paypal|donat", re.I)
+ROOT_ICONS = ["/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/android-chrome-512x512.png", "/android-chrome-192x192.png", "/favicon-196x196.png",
+              "/favicon-192x192.png"]
+
+
+def page_images(page, base):
+    """Addresses of the pictures a page marks as its logo (an <img> whose address, alt text, class or id says "logo"), in page order."""
+    out = []
+    for tag in IMG.findall(page.decode("utf-8", "replace")):
+        a = attrs(tag)
+        src = a.get("src") or a.get("data-src") or ""
+        label = " ".join([src, a.get("alt", ""), a.get("class", ""), a.get("id", "")])
+        if not src or src.startswith("data:") or not LOGO_WORD.search(label) or NOT_THIS_LOGO.search(label):
+            continue
+        url = urllib.parse.urljoin(base, src)
+        if url.startswith("http") and url not in out and not NOW_PLAYING.search(urllib.parse.urlsplit(url).path):
+            out.append(url)
+    return out
+
+
+def homepage_logo_images(station):
+    """(address, where): for a homepage that was reached but gave no picture in its head - the page's own logo image, then the usual icon file names."""
+    home = (station.get("homepage") or "").strip()
+    if not home.startswith("http") or tunein_logo(home):
+        return None, "no homepage"
+    page = get(home)
+    if not page:
+        return None, "homepage not reached"
+    for c in page_images(page, home)[:4]:
+        if good_picture(c):
+            return c, "homepage logo image"
+    root = "{0.scheme}://{0.netloc}".format(urllib.parse.urlsplit(home))
+    for path in ROOT_ICONS:
+        if good_picture(root + path):
+            return root + path, "homepage icon file"
+    return None, "homepage has no logo image"
+
+
 def clicks(o):
     try:
         return int(o.get("clickcount") or 0)
@@ -203,7 +275,7 @@ def stations_without_logo(rows):
 if __name__ == "__main__":
     from concurrent.futures import ThreadPoolExecutor, as_completed
     src, start, count = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
-    find = tunein_by_name if len(sys.argv) > 4 and sys.argv[4] == "names" else find
+    find = {"names": tunein_by_name, "dirs": directories_by_name, "images": homepage_logo_images}.get(sys.argv[4] if len(sys.argv) > 4 else "", find)
     with open(src, encoding="utf-8") as fh:
         rows = stations_without_logo(json.load(fh))[start:start + count]
     hits = 0

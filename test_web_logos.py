@@ -37,6 +37,23 @@ class WebLogos(unittest.TestCase):
         finally:
             w.get, w.good_picture = real_get, real_good
 
+    def test_directory_search_takes_only_the_same_name(self):
+        page = (b'<img class="station__title__logo" src="//cdn.example/a.png" alt="Hot 108 JAMZ">'
+                b'<img class="station__title__logo" src="//cdn.example/b.png" alt="Hot 108 Jamz Classics">')
+        real_get, real_good = w.get, w.good_picture
+        w.get, w.good_picture = lambda url, limit=0: page, lambda url, min_side=0: True
+        try:
+            got = w.listing_by_name({"name": "Hot 108 Jamz"}, "https://x.example/s?q=%s", w.ORB_ITEM, 80, "Directory")
+            self.assertEqual(got, ("https://cdn.example/a.png", "Directory"))
+            self.assertIsNone(w.listing_by_name({"name": "Hot 108"}, "https://x.example/s?q=%s", w.ORB_ITEM, 80, "Directory")[0])
+        finally:
+            w.get, w.good_picture = real_get, real_good
+
+    def test_page_logo_images_skip_sponsors_and_song_art(self):
+        page = (b'<img src="/img/sponsor-logo.png"><img src="/art/nowplaying-logo.jpg">'
+                b'<img class="site-logo" src="/img/station.png"><img alt="logo" src="data:image/gif;base64,AAAA">')
+        self.assertEqual(w.page_images(page, "https://x.example/"), ["https://x.example/img/station.png"])
+
     def test_stations_without_a_logo_most_played_first(self):
         rows = [{"stationuuid": "1", "favicon": "", "clickcount": 5, "name": "a"}, {"stationuuid": "2", "favicon": "https://x/y.png", "clickcount": 99, "name": "b"},
                 {"stationuuid": "3", "favicon": "", "clickcount": "50", "name": "c"}, {"favicon": "", "clickcount": 1, "name": "no id"}]

@@ -19,7 +19,7 @@ concurrency: browser-fetch
 jobs:
   fetch:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 175
     steps:
       - name: Check out the repo
         uses: actions/checkout@v5
@@ -39,17 +39,20 @@ jobs:
         run: python -m unittest -v test_browser_fetch
 
       - name: Look at the pages
+        timeout-minutes: 150
         run: |
           google-chrome --version
           xvfb-run -a python browser_fetch.py browser_requests.tsv out
 
       - name: Keep the result as a download
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: browser-out
           path: out
 
       - name: Put the result on the branch browser-results
+        if: always()
         run: |
           cd out
           git init -q

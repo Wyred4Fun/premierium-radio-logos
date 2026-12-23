@@ -22,7 +22,7 @@ from urllib.parse import urljoin, urlparse
 
 MIN_SIDE = 96          # smaller pictures are icons, not logos
 MAX_BYTES = 6_000_000
-MAX_KEPT = 8           # pictures kept per page
+MAX_KEPT = 4           # pictures kept per page
 PAUSE = 3.0            # seconds between pages
 
 # Runs in the page: every picture address the page offers, with where it was found.
@@ -103,16 +103,18 @@ def one_page(ctx, page, pid, address, out_dir):
                 rec["status"] = 200
                 return rec
             rec["error"] = err
-        resp = page.goto(address, wait_until="domcontentloaded", timeout=45000)
+        resp = page.goto(address, wait_until="domcontentloaded", timeout=30000)
         rec["status"] = resp.status if resp else None
-        page.wait_for_timeout(5000)
+        page.wait_for_timeout(4000)
         rec["final"] = page.url
         info = page.evaluate(COLLECT_JS)
         rec["title"] = info.get("title")
         if (rec["status"] in (401, 403, 429)) or BLOCK_WORDS.search((info.get("title") or "") + " " + (info.get("text") or "")):
             rec["blocked"] = True
         seen, n = set(), 0
-        for it in info["items"]:
+        # The page's own share picture first, then the ones called logo, the header's, the big ones, and the little icons last.
+        order = lambda it: 0 if it["where"].startswith(("property", "name")) else {"img logo": 1, "img header": 2, "img big": 3}.get(it["where"], 4)
+        for it in sorted(info["items"], key=order):
             src = urljoin(page.url, it["u"])
             if not src.startswith("http") or src in seen:
                 continue
@@ -167,9 +169,10 @@ def main(requests_path, out_dir):
                 time.sleep(PAUSE)
             manifest[pid] = one_page(ctx, page, pid, address, out_dir)
             m = manifest[pid]
-            print("%-24s status=%s files=%d blocked=%s %s" % (pid, m["status"], len(m["files"]), m["blocked"], m["error"] or ""))
+            print("%-38s status=%s files=%d blocked=%s %s" % (pid, m["status"], len(m["files"]), m["blocked"], m["error"] or ""))
+            # Written after every page, so a run that is stopped early still leaves what it has.
+            json.dump(manifest, open(os.path.join(out_dir, "manifest.json"), "w"), indent=1)
         browser.close()
-    json.dump(manifest, open(os.path.join(out_dir, "manifest.json"), "w"), indent=1)
 
 
 if __name__ == "__main__":

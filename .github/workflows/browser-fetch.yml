@@ -1,0 +1,61 @@
+name: Browser fetch
+
+# (2026-12-23) Looks at station web pages in a real Chrome on GitHub's own machines (which can reach the open internet) and saves the picture candidates
+# (browser_fetch.py). A person looks at every picture before one goes into web_logos.tsv; nothing here changes web_logos.tsv or logos/.
+#   - Started by pushing a branch (any but main) that changes browser_requests.tsv, or by hand from the Actions tab.
+#   - The pictures and manifest.json go up as the run's download "browser-out" and onto the branch "browser-results" (replaced on every run).
+on:
+  push:
+    branches-ignore: [ main, browser-results ]
+    paths:
+      - 'browser_requests.tsv'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: browser-fetch
+
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v5
+
+      - name: Python and its tools
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install the tools
+        run: |
+          python -m pip install --quiet playwright==1.55.0 pillow==12.0.0
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb
+
+      - name: Test the helper
+        run: python -m unittest -v test_browser_fetch
+
+      - name: Look at the pages
+        run: |
+          google-chrome --version
+          xvfb-run -a python browser_fetch.py browser_requests.tsv out
+
+      - name: Keep the result as a download
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-out
+          path: out
+
+      - name: Put the result on the branch browser-results
+        run: |
+          cd out
+          git init -q
+          git checkout -q -b browser-results
+          git config user.name "browser-fetch job"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Browser fetch result for ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" browser-results

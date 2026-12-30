@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 600" width="600" height="600">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="70%">
+      <stop offset="0%" stop-color="#2a3349"/>
+      <stop offset="60%" stop-color="#1a1816"/>
+      <stop offset="100%" stop-color="#0d0c0a"/>
+    </radialGradient>
+    <radialGradient id="rim" cx="50%" cy="50%" r="50%">
+      <stop offset="78%" stop-color="rgba(245,110,60,0)"/>
+      <stop offset="90%" stop-color="rgba(245,110,60,0.18)"/>
+      <stop offset="100%" stop-color="rgba(245,110,60,0)"/>
+    </radialGradient>
+    <clipPath id="centerClip">
+      <circle cx="300" cy="300" r="138"/>
+    </clipPath>
+  </defs>
+
+  <rect width="600" height="600" fill="url(#bg)"/>
+
+  <!-- vinyl grooves -->
+  <g fill="none" stroke="#3a3530" stroke-width="1">
+    <circle cx="300" cy="300" r="240"/>
+    <circle cx="300" cy="300" r="210" stroke-opacity="0.7"/>
+    <circle cx="300" cy="300" r="185"/>
+    <circle cx="300" cy="300" r="165" stroke-opacity="0.7"/>
+    <circle cx="300" cy="300" r="150"/>
+  </g>
+
+  <!-- sodium glow rim -->
+  <circle cx="300" cy="300" r="260" fill="url(#rim)"/>
+
+  <!-- center disc with logo -->
+  <circle cx="300" cy="300" r="138" fill="#0d0c0a" stroke="#c9b896" stroke-width="2"/>
+  <g clip-path="url(#centerClip)">
+    <image href="/img/logo/logo-avatar.png" x="170" y="170" width="260" height="260" preserveAspectRatio="xMidYMid meet"/>
+  </g>
+
+  <!-- spindle dot -->
+  <circle cx="300" cy="300" r="6" fill="#0a0a09" stroke="#c9b896" stroke-width="1"/>
+
+  <!-- corner caption -->
+  <g font-family="Impact, 'Big Shoulders Display', sans-serif" fill="#c9b896">
+    <text x="300" y="540" text-anchor="middle" font-size="22" font-weight="900" letter-spacing="5">— TODAY'S HOT COUNTRY —</text>
+    <text x="300" y="568" text-anchor="middle" font-size="11" font-weight="400" letter-spacing="4" fill-opacity="0.6">NO ART AVAILABLE</text>
+  </g>
+</svg>

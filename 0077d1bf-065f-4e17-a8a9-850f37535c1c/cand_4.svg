@@ -1,0 +1,178 @@
+<svg class="radiopeng-ident" viewBox="0 0 1400 700" role="img" aria-labelledby="rpTitle rpDesc" xmlns="http://www.w3.org/2000/svg">
+  <title id="rpTitle">RadioPeng animated pirate radio ident</title>
+  <desc id="rpDesc">Animated RadioPeng logo with scanlines, shortwave markings, red and cyan waveforms, and pirate radio interference.</desc>
+
+  <style>
+    .radiopeng-ident {
+      width: 100%;
+      max-width: 960px;
+      height: auto;
+      display: block;
+      background: transparent;
+      overflow: hidden;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .rp-bg { fill: transparent; }
+    .rp-scanline { stroke: rgba(255,255,255,0.14); stroke-width: 1; animation: rpScan 0.35s infinite alternate; }
+    .rp-sweep { fill: rgba(255,255,255,0.08); filter: blur(18px); animation: rpSweep 0.8s linear infinite; }
+    .rp-redwave { fill: none; stroke: #ff2a2a; stroke-width: 5; opacity: 0.7; filter: drop-shadow(0 0 8px #ff2a2a); }
+    .rp-cyanwave { fill: none; stroke: #00ffff; stroke-width: 2.5; opacity: 0.55; filter: drop-shadow(0 0 6px #00ffff); }
+    .rp-word { font-size: 150px; letter-spacing: 0.15em; fill: #fff; animation: rpGlitch 1.55s infinite; }
+    .rp-word-red { font-size: 150px; letter-spacing: 0.15em; fill: #ff0000; opacity: 0; animation: rpGlitchRed 1.55s infinite; }
+    .rp-word-cyan { font-size: 150px; letter-spacing: 0.15em; fill: #00ffff; opacity: 0; animation: rpGlitchCyan 1.55s infinite; }
+    .rp-tag { font-size: 25px; letter-spacing: 0.55em; fill: #d4d4d8; animation: rpTagBlink 2.2s infinite; }
+    .rp-lock { font-size: 20px; letter-spacing: 0.18em; fill: #4ade80; animation: rpFastBlink 0.3s infinite; }
+    .rp-onair { font-size: 24px; fill: #ef4444; animation: rpOnAir 0.18s infinite; }
+    .rp-tick { font-size: 17px; fill: #71717a; opacity: 0.8; }
+
+    @keyframes rpScan {
+      from { opacity: 0.05; }
+      to { opacity: 0.25; }
+    }
+
+    @keyframes rpSweep {
+      from { transform: translateX(-500px); }
+      to { transform: translateX(1700px); }
+    }
+
+
+    @keyframes rpGlitch {
+      0%, 88%, 100% { transform: translate(0,0); filter: none; }
+      89% { transform: translate(-18px,2px); filter: drop-shadow(7px 0 0 #ff0000) drop-shadow(-7px 0 0 #00ffff); }
+      91% { transform: translate(14px,-2px); }
+      93% { transform: translate(-6px,1px); }
+      95% { transform: translate(0,0); }
+    }
+
+    @keyframes rpGlitchRed {
+      0%, 88%, 100% { opacity: 0; transform: translate(0,0); }
+      89%, 92% { opacity: 0.85; transform: translate(10px,0); }
+    }
+
+    @keyframes rpGlitchCyan {
+      0%, 88%, 100% { opacity: 0; transform: translate(0,0); }
+      89%, 92% { opacity: 0.75; transform: translate(-10px,0); }
+    }
+
+    @keyframes rpTagBlink {
+      0%, 86%, 100% { opacity: 1; }
+      88%, 91% { opacity: 0.18; }
+    }
+
+    @keyframes rpFastBlink {
+      0%, 100% { opacity: 0.45; }
+      50% { opacity: 1; }
+    }
+
+    @keyframes rpOnAir {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+
+    94% { opacity: 0.35; }
+      96% { opacity: 0; }
+      98% { opacity: 0.2; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .radiopeng-ident * { animation: none !important; }
+    }
+  </style>
+
+  <defs>
+    <radialGradient id="rpVignette" cx="50%" cy="50%" r="70%">
+      <stop offset="40%" stop-color="transparent" />
+      <stop offset="100%" stop-color="rgba(255,255,255,0.12)" />
+    </radialGradient>
+  </defs>
+
+  <rect class="rp-bg" width="1400" height="700" />
+
+  <g opacity="0.8">
+    <line class="rp-scanline" x1="0" x2="1400" y1="8" y2="8" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="24" y2="24" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="40" y2="40" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="56" y2="56" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="72" y2="72" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="88" y2="88" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="104" y2="104" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="120" y2="120" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="136" y2="136" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="152" y2="152" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="168" y2="168" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="184" y2="184" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="200" y2="200" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="216" y2="216" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="232" y2="232" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="248" y2="248" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="264" y2="264" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="280" y2="280" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="296" y2="296" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="312" y2="312" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="328" y2="328" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="344" y2="344" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="360" y2="360" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="376" y2="376" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="392" y2="392" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="408" y2="408" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="424" y2="424" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="440" y2="440" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="456" y2="456" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="472" y2="472" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="488" y2="488" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="504" y2="504" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="520" y2="520" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="536" y2="536" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="552" y2="552" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="568" y2="568" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="584" y2="584" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="600" y2="600" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="616" y2="616" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="632" y2="632" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="648" y2="648" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="664" y2="664" />
+    <line class="rp-scanline" x1="0" x2="1400" y1="680" y2="680" />
+  </g>
+
+  <text class="rp-lock" x="55" y="75">SIGNAL LOCK: UNSTABLE</text>
+  <text class="rp-onair" x="1220" y="75">ON AIR</text>
+
+  <g>
+    <text class="rp-tick" x="55" y="235">530 kHz</text>
+    <text class="rp-tick" x="55" y="265">540 kHz</text>
+    <text class="rp-tick" x="55" y="295">550 kHz</text>
+    <text class="rp-tick" x="55" y="325">560 kHz</text>
+    <text class="rp-tick" x="55" y="355">570 kHz</text>
+    <text class="rp-tick" x="55" y="385">580 kHz</text>
+    <text class="rp-tick" x="55" y="415">590 kHz</text>
+    <text class="rp-tick" x="55" y="445">600 kHz</text>
+    <text class="rp-tick" x="55" y="475">610 kHz</text>
+    <text class="rp-tick" x="55" y="505">620 kHz</text>
+  </g>
+
+  <rect class="rp-sweep" x="0" y="0" width="260" height="700" />
+
+  <path class="rp-redwave" d="M0 450 Q120 250 240 450 T480 450 T720 450 T960 450 T1200 450 T1400 450">
+    <animate attributeName="d" dur="0.55s" repeatCount="indefinite" values="
+      M0 450 Q120 250 240 450 T480 450 T720 450 T960 450 T1200 450 T1400 450;
+      M0 450 Q120 600 240 300 T480 520 T720 260 T960 560 T1200 320 T1400 450;
+      M0 450 Q120 250 240 450 T480 450 T720 450 T960 450 T1200 450 T1400 450" />
+  </path>
+
+  <path class="rp-cyanwave" d="M0 470 Q120 300 240 470 T480 470 T720 470 T960 470 T1200 470 T1400 470">
+    <animate attributeName="d" dur="0.38s" repeatCount="indefinite" values="
+      M0 470 Q120 300 240 470 T480 470 T720 470 T960 470 T1200 470 T1400 470;
+      M0 470 Q120 520 240 380 T480 580 T720 300 T960 520 T1200 390 T1400 470;
+      M0 470 Q120 300 240 470 T480 470 T720 470 T960 470 T1200 470 T1400 470" />
+  </path>
+
+  <g text-anchor="middle">
+    <text class="rp-word-red" x="700" y="360">radiopeng</text>
+    <text class="rp-word-cyan" x="700" y="360">radiopeng</text>
+    <text class="rp-word" x="700" y="360">radiopeng</text>
+    <text class="rp-tag" x="700" y="430">illicit transmissions for curious receivers</text>
+  </g>
+
+</svg>
+

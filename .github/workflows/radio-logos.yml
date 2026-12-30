@@ -107,9 +107,9 @@ jobs:
           git config user.name "radio-logos job"
           git config user.email "actions@users.noreply.github.com"
           mkdir -p logos
-          git add -A logos
-          if git diff --cached --quiet; then echo "No change in logos/"; exit 0; fi
-          git commit -q -m "Clean logos: $(git diff --cached --name-only --diff-filter=A | wc -l) new, $(git diff --cached --name-only --diff-filter=M | wc -l) changed, $(git diff --cached --name-only --diff-filter=D | wc -l) let go"
+          git add -A logos remembered_logos.tsv web_logos.tsv
+          if git diff --cached --quiet; then echo "No change to keep"; exit 0; fi
+          git commit -q -m "Clean logos: $(git diff --cached --name-only --diff-filter=A -- logos | wc -l) new, $(git diff --cached --name-only --diff-filter=M -- logos | wc -l) changed, $(git diff --cached --name-only --diff-filter=D -- logos | wc -l) removed"
           git pull -q --rebase origin main
           git push -q origin HEAD:main
 

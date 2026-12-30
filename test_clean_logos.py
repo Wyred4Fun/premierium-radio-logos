@@ -398,21 +398,31 @@ class Job(unittest.TestCase):
             c.clean = real
         self.assertEqual(e["r"], "bad")
 
-    def test_unused_copies_let_go_after_grace(self):
+    def test_a_copy_is_never_removed(self):
+        now = 10 ** 9
+        old = now - 400 * job.DAY
+        cache = {"https://x/a.png": {"r": "cleaned", "h": "abc", "s": old}, "https://x/dead.png": {"r": "bad", "h": "", "s": old}}
+        job.forget_unused(cache, now)
+        self.assertEqual(list(cache), ["https://x/a.png"])
+
+    def test_a_dropped_logo_gets_a_row_once(self):
+        white = png(disc_on((255, 255, 255)))
         with tempfile.TemporaryDirectory() as d:
-            folder = os.path.join(d, "logos")
-            n = job.name_for("https://x/a.png")
-            os.makedirs(os.path.join(folder, n[:2]))
-            open(job.path_for(folder, n), "wb").write(b"x")
-            now = 10 ** 9
-            cache = {"https://x/a.png": {"r": "cleaned", "h": n, "t": now, "k": 1, "s": now - 10 * job.DAY}}
-            self.assertEqual(job.let_go(cache, folder, now, {n}), 0)
-            cache["https://x/a.png"]["s"] = now - 91 * job.DAY
-            # a copy the last cache did not name (a lost cache) is never removed
-            self.assertEqual(job.let_go(dict(cache), folder, now, set()), 0)
-            self.assertEqual(job.let_go(cache, folder, now, {n}), 1)
-            self.assertFalse(os.path.exists(job.path_for(folder, n)))
-            self.assertEqual(cache, {})
+            t = self.make_table(d, ["WJR|AM|760|https://x/white.png"])
+            folder, out = os.path.join(d, "logos"), os.path.join(d, "c.json.gz")
+            kept, web = os.path.join(d, "r.tsv"), os.path.join(d, "w.tsv")
+            open(web, "w").write("# head\nu2\thttps://x/own.png\thomepage\n")
+            def go(logo):
+                st = [{"stationuuid": "u1", "favicon": logo}, {"stationuuid": "u2", "favicon": logo}]
+                job.run(t, out if os.path.exists(out) else None, out, folder, 1e18, get=lambda u: None if "dead" in u else white, pause=False,
+                        stations=st, remembered=kept, web=web)
+                return open(web).read().splitlines()
+            self.assertEqual(len(go("https://x/logo.png")), 2)
+            self.assertEqual(len(go("https://x/dead.png")), 2)   # a dead new address: the good one stays noted
+            rows = go("")
+            self.assertEqual(rows[2:], ["u1\thttps://x/logo.png\tremembered (Radio Browser dropped it)"])   # u2 keeps its own row
+            self.assertEqual(go(""), rows)
+            self.assertTrue(os.path.exists(job.path_for(folder, job.name_for("https://x/logo.png"))))
 
     def test_deadline_leaves_the_rest(self):
         with tempfile.TemporaryDirectory() as d:

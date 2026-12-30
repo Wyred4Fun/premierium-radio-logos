@@ -11,8 +11,9 @@ so the app finds the clean copy of any logo from its address alone; the table ge
 Polite and resumable like the table: Wikimedia's pictures are fetched as its 330 px thumbnails (its full-size host refuses a run like this), a pause
 between requests to the same site, a cache (radio_logos_clean.json.gz) so a picture is looked at once (again after LOOK_DAYS, or when the cleaning
 changes: CLEAN_WAY), and the run stops at its deadline, leaving the rest for the next.
-An outage never removes a clean copy: a picture not reached keeps its last answer, a copy is let go only after no logo has used it for UNUSED_DAYS, a
-copy in logos/ with no cache entry (the cache lost) is taken back, and only a copy the last run's cache named can be removed.
+(2026-12-30, his rule: this is a logo library) A copy is never removed. A picture not reached keeps its last answer, and a copy in logos/ with no cache
+entry (the cache lost) is taken back. Each station's last good logo is noted in remembered_logos.tsv (stationuuid TAB address); when Radio Browser later
+lists the station without one, a row is added to web_logos.tsv so the app still finds the copy.
 
 Usage: clean_job.py <table.tsv.gz (rewritten with the "=" lines)> <clean cache in (may be missing)> <clean cache out> <logos folder>
 Tests: python3 -m unittest test_clean_logos (in this folder).
@@ -37,7 +38,7 @@ AGENT = "PremieriumRadioLogos/1.0 (https://github.com/Wyred4Fun/premierium-radio
 CLEAN_WAY = 2
 LOOK_DAYS = 180         # a picture looked at is looked at again after this long (a site may change the file behind the same address)
 BAD_DAYS = 30           # not a picture / gone (404): asked again after this long
-UNUSED_DAYS = 90        # a clean copy no logo has used for this long is let go
+UNUSED_DAYS = 90        # an address with no copy that no logo has used for this long is forgotten
 DAY = 86400
 TIMEOUT = 20
 WHOLE_SECONDS = 40   # a picture that takes longer than this to arrive is left for the next run
@@ -124,23 +125,25 @@ def write_table(path, head, rows, names):
         fh.write("\n".join([head] + rows + ["=" + n for n in sorted(names)]) + "\n")
 
 
-def radio_browser_logos():
-    """Radio Browser's US stations' own logos (the app shows one when the table has none), most played first; [] when it was not reached."""
+def radio_browser_stations():
+    """Radio Browser's US stations, most played first; [] when it was not reached."""
     for host in table.RADIO_BROWSER_HOSTS:
         try:
             req = urllib.request.Request("https://%s.api.radio-browser.info%s" % (host, table.RADIO_BROWSER_PATH), headers={"User-Agent": AGENT})
             with urllib.request.urlopen(req, timeout=120) as r:
                 data = json.loads(r.read().decode("utf-8"))
-            out = []
-            for o in sorted((o for o in data if isinstance(o, dict)), key=lambda o: -int(o.get("clickcount") or 0)):
-                f = o.get("favicon") or ""
-                if f.startswith("http"):
-                    out.append(f)
-            if out:
+            out = sorted((o for o in data if isinstance(o, dict)), key=lambda o: -int(o.get("clickcount") or 0))
+            if any(own_logo(o) for o in out):
                 return out
         except Exception as e:
             print("Radio Browser (%s) not reached (%s)" % (host, type(e).__name__))
     return []
+
+
+def own_logo(station):
+    """The station's own logo address in Radio Browser, or ""."""
+    f = station.get("favicon") or ""
+    return f if f.startswith("http") else ""
 
 
 WEB_LOGOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web_logos.tsv")
@@ -155,6 +158,45 @@ def web_logos(path=WEB_LOGOS):
     except OSError:
         return []
     return [r[1].strip() for r in rows if len(r) >= 2 and r[1].strip().startswith("http")]
+
+
+REMEMBERED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "remembered_logos.tsv")
+REMEMBERED_HEAD = "# stationuuid TAB logo address: each station's last good logo (clean_job.py)"
+
+
+def remember(stations, cache, folder, remembered_path, web_path):
+    """(2026-12-30) Notes each station's last logo that has a copy; a station now listed without a logo, with one noted and no row in web_logos.tsv, gets
+    a row there (the app reads that file for such stations). Rows already there are never changed. How many rows were added."""
+    kept = {}
+    try:
+        with open(remembered_path, encoding="utf-8") as fh:
+            kept = dict(line.rstrip("\r\n").split("\t", 1) for line in fh if "\t" in line and not line.startswith("#"))
+    except OSError:
+        pass
+    try:
+        with open(web_path, encoding="utf-8") as fh:
+            have = set(line.split("\t")[0] for line in fh)
+    except OSError:
+        have = set()
+    add = []
+    for o in stations:
+        uuid, logo = o.get("stationuuid"), own_logo(o)
+        if not uuid:
+            continue
+        if logo:
+            e = cache.get(logo) or {}
+            # a logo with no copy (dead before it was ever seen) or a blank picture leaves the earlier good one noted
+            if e.get("h") and e.get("r") != "blank" and os.path.exists(path_for(folder, e["h"])) and not set("\t\r\n") & set(logo):
+                kept[uuid] = logo
+        elif uuid in kept and uuid not in have:
+            add.append("%s\t%s\tremembered (Radio Browser dropped it)" % (uuid, kept[uuid]))
+            have.add(uuid)
+    with open(remembered_path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n".join([REMEMBERED_HEAD] + ["%s\t%s" % kv for kv in sorted(kept.items())]) + "\n")
+    if add:
+        with open(web_path, "a", encoding="utf-8", newline="\n") as fh:
+            fh.write("\n".join(add) + "\n")
+    return len(add)
 
 
 # (2026-11-19) The verdicts whose picture is kept as it is (every picture but "bad": not one, or gone).
@@ -262,23 +304,10 @@ def look(url, now, entry, folder, get=download):
     return e
 
 
-def let_go(cache, folder, now, known):
-    """Entries no logo has used for UNUSED_DAYS are let go; then a clean copy is removed only when the last run's cache named it ([known]) and no entry
-    names it now (review: a lost cache, or one missing some entries, never empties logos/; a file no cache ever named is left alone). How many files went."""
-    for u in [u for u, e in cache.items() if now - e.get("s", e.get("t", 0)) > UNUSED_DAYS * DAY]:
+def forget_unused(cache, now):
+    """Addresses with no copy that no logo has used for UNUSED_DAYS leave the cache. An entry with a copy stays, so the copy stays listed."""
+    for u in [u for u, e in cache.items() if not e.get("h") and now - e.get("s", e.get("t", 0)) > UNUSED_DAYS * DAY]:
         cache.pop(u, None)
-    keep = set(e["h"] for e in cache.values() if e.get("h"))
-    gone = 0
-    if os.path.isdir(folder):
-        for d in os.listdir(folder):
-            sub = os.path.join(folder, d)
-            if not os.path.isdir(sub):
-                continue
-            for f in os.listdir(sub):
-                if f.endswith(".png") and f[:-4] in known and f[:-4] not in keep:
-                    os.remove(os.path.join(sub, f))
-                    gone += 1
-    return gone
 
 
 def version_of(path):
@@ -287,7 +316,7 @@ def version_of(path):
         return hashlib.sha1(fh.read()).hexdigest()[:8]
 
 
-def run(table_path, cache_in, cache_out, folder, deadline, rb=None, get=download, pause=True):
+def run(table_path, cache_in, cache_out, folder, deadline, rb=None, get=download, pause=True, stations=None, remembered=REMEMBERED, web=WEB_LOGOS):
     now = int(time.time())
     cache = {}
     if cache_in and os.path.exists(cache_in):
@@ -296,18 +325,18 @@ def run(table_path, cache_in, cache_out, folder, deadline, rb=None, get=download
                 cache = json.load(fh)
         except Exception as e:
             sys.exit("clean cache not readable (%s): stopped - nothing written" % e)
-    # The clean copies the last run's cache named: the only ones that may be removed.
-    known = set(e.get("h") for e in cache.values() if e.get("h"))
     head, rows, table_urls = read_table(table_path)
-    rb_urls = radio_browser_logos() if rb is None else rb
-    found_urls = web_logos() if rb is None else []
+    if stations is None:
+        stations = radio_browser_stations() if rb is None else []
+    rb_urls = [own_logo(o) for o in stations if own_logo(o)] if rb is None else rb
+    found_urls = web_logos(web) if rb is None else []
     # Radio Browser's logos first (most played first: the ones the app shows most), then the table's, then the ones found for stations without one; each address once.
     order, seen = [], set()
     for u in rb_urls + table_urls + found_urls:
         if u not in seen:
             seen.add(u)
             order.append(u)
-    # Still in use: the time is noted (a copy is let go only after UNUSED_DAYS unused). (review) A clean copy already in logos/ with no cache entry (the
+    # Still in use: the time is noted. (review) A clean copy already in logos/ with no cache entry (the
     # cache lost) is taken back as it is, listed, and looked at again in its turn.
     adopted = 0
     for u in order:
@@ -350,7 +379,8 @@ def run(table_path, cache_in, cache_out, folder, deadline, rb=None, get=download
         copied += 1 if e.get("h") and e["r"] != "cleaned" else 0
         if looked % 500 == 0:
             print("looked at %d" % looked)
-    gone = let_go(cache, folder, now, known)
+    forget_unused(cache, now)
+    added = remember(stations, cache, folder, remembered, web) if stations else 0
     # (review) Every copy still in use is listed, not only those of this run's lists: Radio Browser not reached keeps its logos' clean copies.
     names = set(e["h"] for e in cache.values() if e.get("h") and os.path.exists(path_for(folder, e["h"])))
     write_table(table_path, head, rows, ["%s.%s" % (n, version_of(path_for(folder, n))) for n in names])
@@ -361,7 +391,7 @@ def run(table_path, cache_in, cache_out, folder, deadline, rb=None, get=download
         r = cache.get(u, {}).get("r")
         if r:
             kinds[r] = kinds.get(r, 0) + 1
-    print("looked at %d this run (%d cleaned, %d kept as they are), %d not reached; %d copies in use, %d let go; all so far: %s" % (looked, cleaned, copied, missed, len(names), gone, kinds))
+    print("looked at %d this run (%d cleaned, %d kept as they are), %d not reached; %d copies kept, %d rows added for dropped logos; all so far: %s" % (looked, cleaned, copied, missed, len(names), added, kinds))
     return names
 
 
